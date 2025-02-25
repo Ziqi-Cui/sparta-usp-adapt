@@ -70,6 +70,7 @@ FixMoveSurf::FixMoveSurf(SPARTA *sparta, int narg, char **arg) :
   if (nlarge % nevery)
     error->all(FLERR,"Fix move/surf nlarge must be multiple of nevery");
 
+  update->ms.flag = 1;
   movesurf->process_args(narg-5,&arg[5]);
 
   dim = domain->dimension;

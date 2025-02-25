@@ -240,6 +240,12 @@ void MoveSurf::process_args(int narg, char **arg)
     theta *= MY_PI/180.0;
     MathExtra::norm3(rvec);
     iarg = 8;
+    if (update->ms.flag) {
+        update->ms.rotate_o[0] = origin[0];
+        update->ms.rotate_o[1] = origin[1];
+        update->ms.rotate_o[2] = origin[2];
+        update->ms.rotate_omega = theta / update->dt;
+    }
   } else error->all(FLERR,"Illegal move surf command");
 
   // optional args

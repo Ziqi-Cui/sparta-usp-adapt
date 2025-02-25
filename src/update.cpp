@@ -98,6 +98,8 @@ Update::Update(SPARTA *sparta) : Pointers(sparta)
   mem_limit_grid_flag = 0;
 
   copymode = 0;
+
+  ms.flag = 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -295,6 +297,58 @@ void Update::run(int nsteps)
       timer->stamp(TIME_OUTPUT);
     }
   }
+}
+
+/* ---------------------------------------------------------------------- */
+void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
+{
+    double x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
+    double x = (x1 * x2 + y1 * y2) * (x2 - x1) 
+        / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+    double y = (x1 * x2 + y1 * y2) * (y2 - y1)
+        / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+    rl.r = sqrt(x * x + y * y);
+    rl.theta0 = atan2(y, x);
+
+}
+
+/* ---------------------------------------------------------------------- */
+double Update::caculate_yP(double* v, double* x, RotateLine& rl, double t)
+{
+    double xt = x[0] - ms.rotate_o[0] + t * v[0];
+    double yt = x[1] - ms.rotate_o[1] + t * v[1];
+    double theta_t = rl.theta0 + ms.rotate_omega * t;
+    return (xt - rl.r * sin(theta_t)) * cos(theta_t)
+        + (yt - rl.r * cos(theta_t)) * sin(theta_t);
+}
+
+double Update::secand_method(double(*fun)(double), double t1, double t2)
+{
+    const double tolerance = 1e-10 * MIN(domain->boxhi[0] - domain->boxlo[0],
+        domain->boxhi[1] - domain->boxlo[1]); // need further test
+    const int max_iter = 100; // need further test
+    double f1 = fun(t1);
+    double f2 = fun(t2);
+    
+    if (fabs(f1) < tolerance) return t1;
+    if (fabs(f2) < tolerance) return t2;
+    
+    for (int i = 0; i < max_iter; ++i) {
+        if (fabs(f1 - f2) < 1e-50) { 
+            error->warning(FLERR, "Division by near-zero difference in secant method.");
+            return t2;
+        }
+        double x_new = t2 - f2 * (t2 - t1) / (f2 - f1);
+        double f_new = fun(x_new);
+        if (fabs(f_new) < tolerance || fabs(x_new - t2) < tolerance) {
+            return x_new;
+        }
+        t1 = t2;    f1 = f2;
+        t2 = x_new; f2 = f_new;
+    }
+
+    error->warning(FLERR, "Maximum iterations reached in secant method.");
+    return t2; 
 }
 
 /* ----------------------------------------------------------------------

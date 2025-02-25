@@ -76,6 +76,28 @@ class Update : protected Pointers {
 
   double rcblo[3],rcbhi[3];    // debug info from RCB for dump image
 
+  // args for accurate move of particles if move_surf,
+  // change only if fix move/surf is used.
+  struct MoveSurf {
+      int flag;
+      double rotate_o[3];
+      double rotate_omega; // rad/sec
+  };
+  MoveSurf ms;
+
+  struct RotateLine
+  {
+      double theta0; 
+      double r;
+  };
+
+  void caculate_rl(double* p1, double* p2, RotateLine& rl);
+
+  double caculate_yP(double* v, double* x, RotateLine& rl, double t);
+
+  double secand_method(double (*fun)(double), double x1, double x2);
+
+
   Update(class SPARTA *);
   ~Update();
   void set_units(const char *);
