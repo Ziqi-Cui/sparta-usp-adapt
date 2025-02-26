@@ -71,6 +71,8 @@ FixMoveSurf::FixMoveSurf(SPARTA *sparta, int narg, char **arg) :
     error->all(FLERR,"Fix move/surf nlarge must be multiple of nevery");
 
   update->ms.flag = 1;
+  update->ms.fixmovesurf = this;
+  update->ms.movesurf = movesurf;
   movesurf->process_args(narg-5,&arg[5]);
 
   dim = domain->dimension;
@@ -103,6 +105,8 @@ FixMoveSurf::FixMoveSurf(SPARTA *sparta, int narg, char **arg) :
 FixMoveSurf::~FixMoveSurf()
 {
   delete movesurf;
+  update->ms.flag = 0;
+  update->ms.movesurf = NULL;
   memory->sfree(origlines);
   memory->sfree(origtris);
 }
@@ -131,8 +135,9 @@ void FixMoveSurf::init()
 /* ----------------------------------------------------------------------
    move surface points incrementally
 ------------------------------------------------------------------------- */
+void FixMoveSurf::end_of_step(){}
 
-void FixMoveSurf::end_of_step()
+void FixMoveSurf::mid_of_step()
 {
   // fraction = fraction of Nlarge represented by this timestep
 
@@ -181,7 +186,7 @@ void FixMoveSurf::end_of_step()
   // remove particles as needed due to surface move
   // set ndeleted for scalar output
 
-  if (particle->exist) ndeleted = movesurf->remove_particles();
+  // if (particle->exist) ndeleted = movesurf->remove_particles();
 
   // notify all classes that store per-grid data that grid may have changed
 

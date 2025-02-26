@@ -38,6 +38,7 @@
 #include "math_extra.h"
 #include "memory.h"
 #include "error.h"
+#include "fix_move_surf.h"  
 
 using namespace SPARTA_NS;
 
@@ -100,6 +101,9 @@ Update::Update(SPARTA *sparta) : Pointers(sparta)
   copymode = 0;
 
   ms.flag = 0;
+  ms.movesurf = NULL;
+  ms.fixmovesurf = NULL;
+  rotateLine = NULL;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -267,6 +271,7 @@ void Update::run(int nsteps)
 
     if (cellweightflag) particle->pre_weight();
     (this->*moveptr)();
+    if (ms.flag) ms.fixmovesurf->mid_of_step();
     timer->stamp(TIME_MOVE);
 
     // communicate particles
@@ -302,13 +307,18 @@ void Update::run(int nsteps)
 /* ---------------------------------------------------------------------- */
 void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
 {
-    double x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
+    double x1 = p1[0] - ms.rotate_o[0], y1 = p1[1] - ms.rotate_o[1],
+        x2 = p2[0] - ms.rotate_o[0], y2 = p2[1] - ms.rotate_o[1];
     double x = (x1 * x2 + y1 * y2) * (x2 - x1) 
         / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
     double y = (x1 * x2 + y1 * y2) * (y2 - y1)
         / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
     rl.r = sqrt(x * x + y * y);
     rl.theta0 = atan2(y, x);
+    rl.x_A = sqrt((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y));
+    rl.x_B = sqrt((x2 - x) * (x2 - x) + (y2 - y) * (y2 - y));
+    if ((x1 - x) * (x2 - x1) + (y1 - y) * (y2 - y1) < 0) rl.x_A = -rl.x_A; //x'ÖáÑØA->B·½Ïò
+    if ((x2 - x) * (x2 - x1) + (y2 - y) * (y2 - y1) < 0) rl.x_B = -rl.x_B;
 
 }
 
@@ -322,13 +332,25 @@ double Update::caculate_yP(double* v, double* x, RotateLine& rl, double t)
         + (yt - rl.r * cos(theta_t)) * sin(theta_t);
 }
 
-double Update::secand_method(double(*fun)(double), double t1, double t2)
+/* ---------------------------------------------------------------------- */
+double Update::caculate_xP(double* v, double* x, RotateLine& rl, double t)
+{
+    double xt = x[0] - ms.rotate_o[0] + t * v[0];
+    double yt = x[1] - ms.rotate_o[1] + t * v[1];
+    double theta_t = rl.theta0 + ms.rotate_omega * t;
+    return (xt - rl.r * sin(theta_t)) * sin(theta_t)
+        - (yt - rl.r * cos(theta_t)) * cos(theta_t);
+}
+
+/* ---------------------------------------------------------------------- */
+
+double Update::secand_method(double* v, double* x, RotateLine& rl, double t1, double t2)
 {
     const double tolerance = 1e-10 * MIN(domain->boxhi[0] - domain->boxlo[0],
         domain->boxhi[1] - domain->boxlo[1]); // need further test
     const int max_iter = 100; // need further test
-    double f1 = fun(t1);
-    double f2 = fun(t2);
+    double f1 = caculate_yP(v, x, rl, t1);
+    double f2 = caculate_yP(v, x, rl, t2);
     
     if (fabs(f1) < tolerance) return t1;
     if (fabs(f2) < tolerance) return t2;
@@ -339,7 +361,7 @@ double Update::secand_method(double(*fun)(double), double t1, double t2)
             return t2;
         }
         double x_new = t2 - f2 * (t2 - t1) / (f2 - f1);
-        double f_new = fun(x_new);
+        double f_new = caculate_yP(v, x, rl, x_new);
         if (fabs(f_new) < tolerance || fabs(x_new - t2) < tolerance) {
             return x_new;
         }
@@ -349,6 +371,22 @@ double Update::secand_method(double(*fun)(double), double t1, double t2)
 
     error->warning(FLERR, "Maximum iterations reached in secant method.");
     return t2; 
+}
+
+/* ----------------------------------------------------------------------
+return collision time t (t>0), otherwise return -1.0;
+*/
+
+double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point)
+{
+    double t = secand_method(v, x, rl, 0, dtmax);
+    if (!(t > 0 && t <= dtmax)) return -1.0;
+    double xP = caculate_xP(v, x, rl, t);
+    if ((xP > rl.x_A && xP > rl.x_B)
+        || (xP < rl.x_A && xP < rl.x_B)) return -1.0;
+    point[0] = x[0] + v[0] * t;
+    point[1] = x[1] + v[1] * t;
+    return t;
 }
 
 /* ----------------------------------------------------------------------
@@ -375,6 +413,15 @@ template < int DIM, int SURF > void Update::move()
   Particle::OnePart iorig;
   Particle::OnePart *particles;
   Particle::OnePart *ipart,*jpart;
+
+  if (ms.flag && DIM == 2) {
+      delete[] rotateLine;
+      rotateLine = new RotateLine[surf->nsurf];
+      for (bigint i = 0; i < surf->nsurf; ++i) {
+          caculate_rl(surf->lines[i].p1, surf->lines[i].p2, rotateLine[i]);
+      }
+  }
+
 
   // for 2d and axisymmetry only
   // xnew,xc passed to geometry routines which use or set z component
@@ -704,7 +751,68 @@ template < int DIM, int SURF > void Update::move()
             cflag = 0;
             minparam = 2.0;
             csurfs = cells[icell].csurfs;
+            double t = 0;
 	
+            if (ms.flag && DIM == 2) {
+                for (m = 0; m < surf->nsurf; m++) {
+                    isurf = m;
+
+                    if (DIM > 1) {
+                        if (isurf == exclude) continue;
+                    }
+
+                    //if (DIM == 3) {
+                    //    tri = &tris[isurf];
+                    //    hitflag = Geometry::
+                    //        line_tri_intersect(x, xnew, tri->p1, tri->p2, tri->p3,
+                    //            tri->norm, xc, param, side);
+                    //}
+                    //if (DIM == 2) {
+                        //line = &lines[isurf];
+                        //hitflag = Geometry::
+                        //    line_line_intersect(x, xnew, line->p1, line->p2,
+                        //        line->norm, xc, param, side);
+                    //}
+                    //if (DIM == 1) {
+                    //    line = &lines[isurf];
+                    //    hitflag = Geometry::
+                    //        axi_line_intersect(dtsurf, x, v, outface, lo, hi, line->p1, line->p2,
+                    //            line->norm, exclude == isurf,
+                    //            xc, vc, param, side);
+                    //}
+                    
+                    t = rotate_collide_time(v, x, rotateLine[isurf], dtremain * frac, xc);
+                    if (t > 0) {
+                        hitflag = true;
+                        param = t / (dtremain * frac);
+                        side = OUTSIDE;
+                    }
+
+                    if (hitflag && param < minparam && side == OUTSIDE) {
+                        cflag = 1;
+                        minparam = param;
+                        minside = side;
+                        minsurf = isurf;
+                        minxc[0] = xc[0];
+                        minxc[1] = xc[1];
+                        //if (DIM == 3) minxc[2] = xc[2];
+                        //if (DIM == 1) {
+                        //    minvc[1] = vc[1];
+                        //    minvc[2] = vc[2];
+                        //}
+                    }
+
+                } // END of for loop over surfs
+                if (cflag) {
+                    printf("Before MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d", 
+                        ipart->id, ipart->v[0], ipart->v[1], ipart->v[2], 
+                        ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
+                }
+
+
+            }
+
+            else {
             for (m = 0; m < nsurf; m++) {
               isurf = csurfs[m];
 	
@@ -808,6 +916,7 @@ template < int DIM, int SURF > void Update::move()
               }
 
             } // END of for loop over surfs
+             }
 
 	    // tri/line = surf that particle hit first
 	
@@ -844,8 +953,32 @@ template < int DIM, int SURF > void Update::move()
                 jpart = surf->sc[tri->isc]->
                   collide(ipart,tri->norm,dtremain,tri->isr,reaction);
               if (DIM != 3)
-                jpart = surf->sc[line->isc]->
-                  collide(ipart,line->norm,dtremain,line->isr,reaction);
+              {
+                  if (!ms.flag || DIM != 2){
+                      jpart = surf->sc[line->isc]->
+                          collide(ipart, line->norm, dtremain, line->isr, reaction);
+                  }else {
+                      const double* o = ms.rotate_o;
+                      const double omega = ms.rotate_omega;
+                      double dx = sqrt((minxc[0] - o[0]) * (minxc[0] - o[0]) 
+                          + (minxc[1] - o[1]) * (minxc[1] - o[1]));
+                      double theta_t = rotateLine[isurf].theta0 + omega * t;
+                      double v_wall[2]{ -omega * dx * sin(theta_t), omega * dx * cos(theta_t) };
+                      ipart->v[0] -= v_wall[0];
+                      ipart->v[1] -= v_wall[1];
+                      double norm[3]{};
+                      norm[0] = line->norm[0] * cos(omega * t) - line->norm[1] * sin(omega * t);
+                      norm[1] = line->norm[0] * sin(omega * t) + line->norm[1] * cos(omega * t);
+                      norm[2] = 0.0;
+                      jpart = surf->sc[line->isc]->
+                          collide(ipart, norm, dtremain, line->isr, reaction);
+                      ipart->v[0] += v_wall[0];
+                      ipart->v[1] += v_wall[1];
+                      printf("After MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d",
+                              ipart->id, ipart->v[0], ipart->v[1], ipart->v[2],
+                              ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
+                  }
+              }
 
               if (jpart) {
                 particles = particle->particles;

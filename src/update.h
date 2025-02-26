@@ -78,25 +78,31 @@ class Update : protected Pointers {
 
   // args for accurate move of particles if move_surf,
   // change only if fix move/surf is used.
-  struct MoveSurf {
+  struct UpdateMoveSurf {
       int flag;
+      class FixMoveSurf* fixmovesurf;
+      class MoveSurf* movesurf;
       double rotate_o[3];
       double rotate_omega; // rad/sec
   };
-  MoveSurf ms;
+  UpdateMoveSurf ms;
 
   struct RotateLine
   {
       double theta0; 
       double r;
+      double x_A, x_B;
   };
+  RotateLine* rotateLine;
 
   void caculate_rl(double* p1, double* p2, RotateLine& rl);
 
   double caculate_yP(double* v, double* x, RotateLine& rl, double t);
+  double caculate_xP(double* v, double* x, RotateLine& rl, double t);
 
-  double secand_method(double (*fun)(double), double x1, double x2);
+  double secand_method(double* v, double* x, RotateLine& rl, double t1, double t2);
 
+  double rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point);
 
   Update(class SPARTA *);
   ~Update();
