@@ -309,17 +309,20 @@ void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
 {
     double x1 = p1[0] - ms.rotate_o[0], y1 = p1[1] - ms.rotate_o[1],
         x2 = p2[0] - ms.rotate_o[0], y2 = p2[1] - ms.rotate_o[1];
-    double x = (x1 * x2 + y1 * y2) * (x2 - x1) 
+    double x = (y2 - y1) * (x1 * y2 - x2 * y1) 
+        / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));    
+    double y = (x1 - x2) * (x1 * y2 - x2 * y1)
         / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
-    double y = (x1 * x2 + y1 * y2) * (y2 - y1)
-        / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+
     rl.r = sqrt(x * x + y * y);
-    rl.theta0 = atan2(y, x);
+    rl.theta0 = atan2(y2 - y1, x2 - x1) + MathConst::MY_PI / 2;
     rl.x_A = sqrt((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y));
     rl.x_B = sqrt((x2 - x) * (x2 - x) + (y2 - y) * (y2 - y));
     if ((x1 - x) * (x2 - x1) + (y1 - y) * (y2 - y1) < 0) rl.x_A = -rl.x_A; //x'ÖáÑØA->B·½Ïò
     if ((x2 - x) * (x2 - x1) + (y2 - y) * (y2 - y1) < 0) rl.x_B = -rl.x_B;
-
+    printf("\n caculate_rl: x: %g, y:%g, p1: %g %g, p2: %g %g, theta0: %g r: %g A: %g B: %g\n",
+        x, y, x1, y1, x2, y2, rl.theta0, rl.r, rl.x_A, rl.x_B);
+    return;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -379,13 +382,16 @@ return collision time t (t>0), otherwise return -1.0;
 
 double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point)
 {
-    double t = secand_method(v, x, rl, 0, dtmax);
-    if (!(t > 0 && t <= dtmax)) return -1.0;
+    double t = secand_method(v, x, rl, 0, dt);
+    printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
+        x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
+    if (!(t > 0.0 && t <= dtmax)) return -1.0;
     double xP = caculate_xP(v, x, rl, t);
     if ((xP > rl.x_A && xP > rl.x_B)
         || (xP < rl.x_A && xP < rl.x_B)) return -1.0;
     point[0] = x[0] + v[0] * t;
     point[1] = x[1] + v[1] * t;
+    printf("  collision point: %g %g, xP: %g \n", point[0], point[1], xP);
     return t;
 }
 
@@ -710,7 +716,7 @@ template < int DIM, int SURF > void Update::move()
 	  }
 	  nscheck_one += nsurf;
 
-          if (nsurf) {
+          if (nsurf || ms.flag) {
 
             // particle crosses cell face, reset xnew exactly on face of cell
             // so surface check occurs only for particle path within grid cell
@@ -752,7 +758,7 @@ template < int DIM, int SURF > void Update::move()
             minparam = 2.0;
             csurfs = cells[icell].csurfs;
             double t = 0;
-	
+
             if (ms.flag && DIM == 2) {
                 for (m = 0; m < surf->nsurf; m++) {
                     isurf = m;
@@ -780,7 +786,7 @@ template < int DIM, int SURF > void Update::move()
                     //            line->norm, exclude == isurf,
                     //            xc, vc, param, side);
                     //}
-                    
+
                     t = rotate_collide_time(v, x, rotateLine[isurf], dtremain * frac, xc);
                     if (t > 0) {
                         hitflag = true;
