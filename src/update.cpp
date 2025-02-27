@@ -383,14 +383,14 @@ return collision time t (t>0), otherwise return -1.0;
 double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point)
 {
     double t = secand_method(v, x, rl, 0, dt);
-    printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
-        x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
-    if (!(t > 0.0 && t <= dtmax)) return -1.0;
+        if (!(t > 0.0 && t <= dtmax)) return -1.0;
     double xP = caculate_xP(v, x, rl, t);
     if ((xP > rl.x_A && xP > rl.x_B)
         || (xP < rl.x_A && xP < rl.x_B)) return -1.0;
     point[0] = x[0] + v[0] * t;
     point[1] = x[1] + v[1] * t;
+    printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
+        x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
     printf("  collision point: %g %g, xP: %g \n", point[0], point[1], xP);
     return t;
 }
@@ -762,7 +762,7 @@ template < int DIM, int SURF > void Update::move()
             if (ms.flag && DIM == 2) {
                 for (m = 0; m < surf->nsurf; m++) {
                     isurf = m;
-
+                    //printf("isurf = %d", isurf);
                     if (DIM > 1) {
                         if (isurf == exclude) continue;
                     }
@@ -788,12 +788,18 @@ template < int DIM, int SURF > void Update::move()
                     //}
 
                     t = rotate_collide_time(v, x, rotateLine[isurf], dtremain * frac, xc);
-                    if (t > 0) {
+                    //printf("after rotate_collide_time\n");
+                    //printf("print addrs: %p %p %p %p %p %p %p %p\n",&t,&hitflag,&param,&side,&cflag,&minparam,&minsurf,minxc);
+
+                    hitflag = false;
+                    param = 2.0;
+                    side = OUTSIDE;
+                    if (t > 0.0) {
                         hitflag = true;
                         param = t / (dtremain * frac);
                         side = OUTSIDE;
                     }
-
+                    //hitflag = false;
                     if (hitflag && param < minparam && side == OUTSIDE) {
                         cflag = 1;
                         minparam = param;
@@ -807,14 +813,15 @@ template < int DIM, int SURF > void Update::move()
                         //    minvc[2] = vc[2];
                         //}
                     }
-
+                    //cflag = 0;
                 } // END of for loop over surfs
-                if (cflag) {
-                    printf("Before MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d", 
-                        ipart->id, ipart->v[0], ipart->v[1], ipart->v[2], 
-                        ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
-                }
+                //if (cflag) {
+                //    printf("Before MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d", 
+                //        ipart->id, ipart->v[0], ipart->v[1], ipart->v[2], 
+                //        ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
+                //}
 
+                //cflag = 0;
 
             }
 
@@ -980,9 +987,9 @@ template < int DIM, int SURF > void Update::move()
                           collide(ipart, norm, dtremain, line->isr, reaction);
                       ipart->v[0] += v_wall[0];
                       ipart->v[1] += v_wall[1];
-                      printf("After MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d",
-                              ipart->id, ipart->v[0], ipart->v[1], ipart->v[2],
-                              ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
+                      //printf("After MoveSurf collision: ipart = %d, v = %g %g %g, x = %g %g %g, isurf = %d",
+                      //        ipart->id, ipart->v[0], ipart->v[1], ipart->v[2],
+                      //        ipart->x[0], ipart->x[1], ipart->x[2], minsurf);
                   }
               }
 
