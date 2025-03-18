@@ -326,34 +326,80 @@ void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
 }
 
 /* ---------------------------------------------------------------------- */
-double Update::caculate_yP(double* v, double* x, RotateLine& rl, double t)
+double Update::caculate_yP(double* v, double* x, RotateLine& rl, double t, double dt_done)
 {
     double xt = x[0] - ms.rotate_o[0] + t * v[0];
     double yt = x[1] - ms.rotate_o[1] + t * v[1];
-    double theta_t = rl.theta0 + ms.rotate_omega * t;
+    double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
     return (xt - rl.r * sin(theta_t)) * cos(theta_t)
         + (yt - rl.r * cos(theta_t)) * sin(theta_t);
 }
 
 /* ---------------------------------------------------------------------- */
-double Update::caculate_xP(double* v, double* x, RotateLine& rl, double t)
+double Update::caculate_xP(double* v, double* x, RotateLine& rl, double t, double dt_done)
 {
     double xt = x[0] - ms.rotate_o[0] + t * v[0];
     double yt = x[1] - ms.rotate_o[1] + t * v[1];
-    double theta_t = rl.theta0 + ms.rotate_omega * t;
+    double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
     return (xt - rl.r * sin(theta_t)) * sin(theta_t)
         - (yt - rl.r * cos(theta_t)) * cos(theta_t);
 }
 
 /* ---------------------------------------------------------------------- */
 
-double Update::secand_method(double* v, double* x, RotateLine& rl, double t1, double t2)
+double Update::secand_dichotomy_method(double* v, double* x, RotateLine& rl, double t1, double t2, double dt_done)
+{
+    const double tolerance = 1e-10 * MIN(domain->boxhi[0] - domain->boxlo[0],
+        domain->boxhi[1] - domain->boxlo[1]); // need further test
+    const double tolerance_t = 1e-10 * update->dt;
+    const int max_iter = 100; // need further test
+    double f1 = caculate_yP(v, x, rl, t1, dt_done);
+    double f2 = caculate_yP(v, x, rl, t2, dt_done);
+    
+    if (fabs(f1) < tolerance) return t1;
+    if (fabs(f2) < tolerance) return t2;
+
+    if ((f1 > 0 && f2 > 0) || (f1 < 0 && f2 < 0)) return -1;
+    if (f1 > 0) {
+        double tmp;
+        tmp = f1; f1 = f2; f2 = tmp;
+        tmp = t1; t1 = t2; t2 = tmp;
+    }
+    for (int i = 0; i < max_iter; ++i) {
+        if (fabs(f1 - f2) < 1e-50) { 
+            error->warning(FLERR, "Division by near-zero difference in secant method.");
+            return t2;
+        }
+        double t_new = t2 - f2 * (t2 - t1) / (f2 - f1);
+        double f_new = caculate_yP(v, x, rl, t_new, dt_done);
+        if (fabs(f_new) < tolerance || fabs(t_new - t2) < tolerance_t) {
+            return t_new;
+        }
+        if (f_new > 0) {
+            t2 = t_new;
+            f2 = f_new;
+        }
+        else {
+            t1 = t_new;
+            f1 = f_new;        
+        }
+        //t1 = t2;    f1 = f2;
+        //t2 = t_new; f2 = f_new;
+    }
+
+    error->warning(FLERR, "Maximum iterations reached in secant method.");
+    return t2; 
+}
+
+/* ---------------------------------------------------------------------- */
+
+double Update::secand_method(double* v, double* x, RotateLine& rl, double t1, double t2, double dt_done)
 {
     const double tolerance = 1e-10 * MIN(domain->boxhi[0] - domain->boxlo[0],
         domain->boxhi[1] - domain->boxlo[1]); // need further test
     const int max_iter = 100; // need further test
-    double f1 = caculate_yP(v, x, rl, t1);
-    double f2 = caculate_yP(v, x, rl, t2);
+    double f1 = caculate_yP(v, x, rl, t1, dt_done);
+    double f2 = caculate_yP(v, x, rl, t2, dt_done);
     
     if (fabs(f1) < tolerance) return t1;
     if (fabs(f2) < tolerance) return t2;
@@ -363,13 +409,13 @@ double Update::secand_method(double* v, double* x, RotateLine& rl, double t1, do
             error->warning(FLERR, "Division by near-zero difference in secant method.");
             return t2;
         }
-        double x_new = t2 - f2 * (t2 - t1) / (f2 - f1);
-        double f_new = caculate_yP(v, x, rl, x_new);
-        if (fabs(f_new) < tolerance || fabs(x_new - t2) < tolerance) {
-            return x_new;
+        double t_new = t2 - f2 * (t2 - t1) / (f2 - f1);
+        double f_new = caculate_yP(v, x, rl, t_new, dt_done);
+        if (fabs(f_new) < tolerance || fabs(t_new - t2) < tolerance) {
+            return t_new;
         }
         t1 = t2;    f1 = f2;
-        t2 = x_new; f2 = f_new;
+        t2 = t_new; f2 = f_new;
     }
 
     error->warning(FLERR, "Maximum iterations reached in secant method.");
@@ -380,15 +426,18 @@ double Update::secand_method(double* v, double* x, RotateLine& rl, double t1, do
 return collision time t (t>0), otherwise return -1.0;
 */
 
-double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point)
+double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double dt_done, double* point)
 {
-    double t = secand_method(v, x, rl, 0, dt);
-        if (!(t > 0.0 && t <= dtmax)) return -1.0;
-    double xP = caculate_xP(v, x, rl, t);
+    //double t = secand_method(v, x, rl, 0, dt, dt_done);
+    double t = secand_dichotomy_method(v, x, rl, 0, dtmax, dt_done);
+    if (!(t > 0.0 && t <= dtmax)) return -1.0;
+    double xP = caculate_xP(v, x, rl, t, dt_done);
     if ((xP > rl.x_A && xP > rl.x_B)
         || (xP < rl.x_A && xP < rl.x_B)) return -1.0;
     point[0] = x[0] + v[0] * t;
     point[1] = x[1] + v[1] * t;
+    double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
+    if (v[0] * cos(theta_t) + v[1] * cos(theta_t) > 0) return -1.0;
     printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
         x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
     printf("  collision point: %g %g, xP: %g \n", point[0], point[1], xP);
@@ -763,9 +812,9 @@ template < int DIM, int SURF > void Update::move()
                 for (m = 0; m < surf->nsurf; m++) {
                     isurf = m;
                     //printf("isurf = %d", isurf);
-                    if (DIM > 1) {
-                        if (isurf == exclude) continue;
-                    }
+                    //if (DIM > 1) {
+                    //    if (isurf == exclude) continue;
+                    //}
 
                     //if (DIM == 3) {
                     //    tri = &tris[isurf];
@@ -787,7 +836,7 @@ template < int DIM, int SURF > void Update::move()
                     //            xc, vc, param, side);
                     //}
 
-                    t = rotate_collide_time(v, x, rotateLine[isurf], dtremain * frac, xc);
+                    t = rotate_collide_time(v, x, rotateLine[isurf], dtremain * frac, dt-dtremain, xc);
                     //printf("after rotate_collide_time\n");
                     //printf("print addrs: %p %p %p %p %p %p %p %p\n",&t,&hitflag,&param,&side,&cflag,&minparam,&minsurf,minxc);
 

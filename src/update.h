@@ -97,12 +97,13 @@ class Update : protected Pointers {
 
   void caculate_rl(double* p1, double* p2, RotateLine& rl);
 
-  double caculate_yP(double* v, double* x, RotateLine& rl, double t);
-  double caculate_xP(double* v, double* x, RotateLine& rl, double t);
+  double caculate_yP(double* v, double* x, RotateLine& rl, double t, double dt_done);
+  double caculate_xP(double* v, double* x, RotateLine& rl, double t, double dt_done);
 
-  double secand_method(double* v, double* x, RotateLine& rl, double t1, double t2);
+  double secand_method(double* v, double* x, RotateLine& rl, double t1, double t2, double dt_done);
+  double secand_dichotomy_method(double* v, double* x, RotateLine& rl, double t1, double t2, double dt_done);
 
-  double rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double* point);
+  double rotate_collide_time(double* v, double* x, RotateLine& rl, double dtmax, double dt_done, double* point);
 
   Update(class SPARTA *);
   ~Update();
