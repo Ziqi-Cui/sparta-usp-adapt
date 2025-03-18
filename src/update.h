@@ -93,6 +93,7 @@ class Update : protected Pointers {
       double r;
       double x_A, x_B;
       double ox[2], oy[2];
+      bool reverse_flag;
   };
   RotateLine* rotateLine;
 
