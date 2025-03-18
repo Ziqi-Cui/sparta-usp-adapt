@@ -309,10 +309,19 @@ void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
 {
     double x1 = p1[0] - ms.rotate_o[0], y1 = p1[1] - ms.rotate_o[1],
         x2 = p2[0] - ms.rotate_o[0], y2 = p2[1] - ms.rotate_o[1];
+
+    // o'µã×ø±ê
     double x = (y2 - y1) * (x1 * y2 - x2 * y1) 
         / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));    
     double y = (x1 - x2) * (x1 * y2 - x2 * y1)
         / ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+
+    // o'x' o'y'
+    double xx = x2 - x1, yy = y2 - y1;
+    rl.ox[0] = xx / sqrt(xx * xx + yy * yy);
+    rl.ox[1] = yy / sqrt(xx * xx + yy * yy);
+    rl.oy[0] = -rl.ox[1]; rl.oy[1] = rl.ox[0];
+    
 
     rl.r = sqrt(x * x + y * y);
     rl.theta0 = atan2(y2 - y1, x2 - x1) + MathConst::MY_PI / 2;
@@ -331,8 +340,8 @@ double Update::caculate_yP(double* v, double* x, RotateLine& rl, double t, doubl
     double xt = x[0] - ms.rotate_o[0] + t * v[0];
     double yt = x[1] - ms.rotate_o[1] + t * v[1];
     double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
-    return (xt - rl.r * sin(theta_t)) * cos(theta_t)
-        + (yt - rl.r * cos(theta_t)) * sin(theta_t);
+    return (xt - rl.r * cos(theta_t)) * cos(theta_t)
+        + (yt - rl.r * sin(theta_t)) * sin(theta_t);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -341,8 +350,8 @@ double Update::caculate_xP(double* v, double* x, RotateLine& rl, double t, doubl
     double xt = x[0] - ms.rotate_o[0] + t * v[0];
     double yt = x[1] - ms.rotate_o[1] + t * v[1];
     double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
-    return (xt - rl.r * sin(theta_t)) * sin(theta_t)
-        - (yt - rl.r * cos(theta_t)) * cos(theta_t);
+    return (xt - rl.r * cos(theta_t)) * sin(theta_t)
+        - (yt - rl.r * sin(theta_t)) * cos(theta_t);
 }
 
 /* ---------------------------------------------------------------------- */

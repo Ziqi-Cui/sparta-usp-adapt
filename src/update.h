@@ -92,6 +92,7 @@ class Update : protected Pointers {
       double theta0; 
       double r;
       double x_A, x_B;
+      double ox[2], oy[2];
   };
   RotateLine* rotateLine;
 
