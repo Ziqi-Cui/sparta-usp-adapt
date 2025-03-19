@@ -339,8 +339,8 @@ void Update::caculate_rl(double* p1, double* p2, RotateLine& rl)
         rl.oy[0] *= -1; rl.oy[1] *= -1;
     }
 
-    printf("\n caculate_rl: x: %g, y:%g, p1: %g %g, p2: %g %g, theta0: %g r: %g A: %g B: %g\n",
-        x, y, x1, y1, x2, y2, rl.theta0, rl.r, rl.x_A, rl.x_B);
+    //printf("\n caculate_rl: x: %g, y:%g, p1: %g %g, p2: %g %g, theta0: %g r: %g A: %g B: %g\n",
+    //    x, y, x1, y1, x2, y2, rl.theta0, rl.r, rl.x_A, rl.x_B);
     return;
 }
 
@@ -458,9 +458,9 @@ double Update::rotate_collide_time(double* v, double* x, RotateLine& rl, double 
     double theta_t = rl.theta0 + ms.rotate_omega * (t + dt_done);
     //if ((!rl.reverse_flag && (v[0] * cos(theta_t) + v[1] * cos(theta_t) > 0)) || 
     //    (rl.reverse_flag && (v[0] * cos(theta_t) + v[1] * cos(theta_t) < 0))) return -1.0;
-    printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
-        x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
-    printf("  collision point: %g %g, xP: %g \n", point[0], point[1], xP);
+    //printf("\n rotate_collide_time: x: %g %g %g || v: %g %g %g || rl.theta0:%g r:%g x_A:%g x_B:%g || dtmax: %g \n",
+    //    x[0], x[1], x[2], v[0], v[1], v[2], rl.theta0, rl.r, rl.x_A, rl.x_B, dtmax);
+    //printf("  collision point: %g %g, xP: %g \n", point[0], point[1], xP);
     return t;
 }
 
