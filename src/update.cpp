@@ -1044,13 +1044,15 @@ template < int DIM, int SURF > void Update::move()
                       const double omega = ms.rotate_omega;
                       double dx = sqrt((minxc[0] - o[0]) * (minxc[0] - o[0]) 
                           + (minxc[1] - o[1]) * (minxc[1] - o[1]));
-                      double theta_t = rotateLine[isurf].theta0 + omega * t;
-                      double v_wall[2]{ -omega * dx * sin(theta_t), omega * dx * cos(theta_t) };
+                      double theta_ct = atan2(minxc[1] - o[1], (minxc[0] - o[0]));
+                      //double theta_t = rotateLine[isurf].theta0 + omega * t;
+                      double v_wall[2]{ -omega * dx * sin(theta_ct), omega * dx * cos(theta_ct) };
                       ipart->v[0] -= v_wall[0];
                       ipart->v[1] -= v_wall[1];
                       double norm[3]{};
-                      norm[0] = line->norm[0] * cos(omega * t) - line->norm[1] * sin(omega * t);
-                      norm[1] = line->norm[0] * sin(omega * t) + line->norm[1] * cos(omega * t);
+                      double tsum = dt-dtremain;
+                      norm[0] = line->norm[0] * cos(omega * tsum) - line->norm[1] * sin(omega * tsum);
+                      norm[1] = line->norm[0] * sin(omega * tsum) + line->norm[1] * cos(omega * tsum);
                       norm[2] = 0.0;
                       jpart = surf->sc[line->isc]->
                           collide(ipart, norm, dtremain, line->isr, reaction);

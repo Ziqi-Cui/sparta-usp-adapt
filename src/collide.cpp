@@ -470,7 +470,7 @@ template < int NEARCP > void Collide::collisions_one()
 
   for (int icell = 0; icell < nglocal; icell++) {
     np = cinfo[icell].count;
-    if (np <= 1) continue;
+    if (np <= 1 || cinfo[icell].volume==0.0) continue;
 
     if (NEARCP) {
       if (np > max_nn) realloc_nn(np,nn_last_partner);
